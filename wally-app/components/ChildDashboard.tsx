@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react"
 import SetGoalPage from "./set-goal-page"
-import { fetchGoalsForChild, deleteGoal } from "@/lib/api"
+import { fetchGoalsForChild, deleteGoal, fetchChildById, fetchTransactionsForChild, Child } from "@/lib/api"
 
 interface Goal {
   name: string
@@ -12,21 +12,38 @@ interface Goal {
   goalId?: number
 }
 
+interface Transaction {
+  transaction_id: number
+  amount: number
+  description: string
+  date: string
+  category: string
+  store: string
+}
+
 type PageView = "dashboard" | "set-goal"
 
-export default function ChildDashboard({ childId = 1, onLogout }: { childId?: number; onLogout: () => void }) {
+export default function ChildDashboard({ childId = 4, onLogout }: { childId?: number; onLogout: () => void }) {
   const [currentPage, setCurrentPage] = useState<PageView>("dashboard")
   const [goals, setGoals] = useState<Goal[]>([])
   const [loading, setLoading] = useState(true)
   const [editingGoal, setEditingGoal] = useState<Goal | null>(null)
+  const [child, setChild] = useState<Child | null>(null)
+  const [transactions, setTransactions] = useState<Transaction[]>([])
+  const [childLoading, setChildLoading] = useState(true)
+  const [transactionsLoading, setTransactionsLoading] = useState(true)
 
   useEffect(() => {
-    const loadGoals = async () => {
+    const loadData = async () => {
       setLoading(true)
-      console.log("[v0] Loading goals for child:", childId)
+      setChildLoading(true)
+      setTransactionsLoading(true)
+
+      console.log("[v0] Loading data for child:", childId)
+
+      // Load goals
       const fetchedGoals = await fetchGoalsForChild(childId)
       console.log("[v0] Goals loaded:", fetchedGoals)
-
       const convertedGoals = fetchedGoals.map((goal: any) => ({
         name: goal.name,
         targetAmount: goal.targetAmount,
@@ -36,8 +53,20 @@ export default function ChildDashboard({ childId = 1, onLogout }: { childId?: nu
       }))
       setGoals(convertedGoals)
       setLoading(false)
+
+      // Load child data
+      const fetchedChild = await fetchChildById(childId)
+      console.log("[v0] Child loaded:", fetchedChild)
+      setChild(fetchedChild)
+      setChildLoading(false)
+
+      // Load transactions
+      const fetchedTransactions = await fetchTransactionsForChild(childId)
+      console.log("[v0] Transactions loaded:", fetchedTransactions)
+      setTransactions(fetchedTransactions)
+      setTransactionsLoading(false)
     }
-    loadGoals()
+    loadData()
   }, [childId])
 
   const handleGoalSet = (newGoal: Goal) => {
@@ -102,7 +131,9 @@ export default function ChildDashboard({ childId = 1, onLogout }: { childId?: nu
     <div className="bg-white">
       {/* Header */}
       <div className="p-6 text-white" style={{ backgroundColor: "#0052CC" }}>
-        <h1 className="text-2xl font-bold">Hi,Zyad! 👋</h1>
+        <h1 className="text-2xl font-bold">
+          Hi,{childLoading ? "..." : child?.firstname || "Child"}! 👋
+        </h1>
         <p className="text-sm opacity-90">Your money dashboard</p>
       </div>
 
@@ -111,9 +142,11 @@ export default function ChildDashboard({ childId = 1, onLogout }: { childId?: nu
         {/* Balance Card */}
         <div className="bg-gradient-to-br from-pink-400 to-pink-500 rounded-2xl p-6 text-white">
           <p className="text-sm opacity-90">Your Balance</p>
-          <h2 className="text-4xl font-bold">$245.50</h2>
+          <h2 className="text-4xl font-bold">
+            ${childLoading ? "..." : parseFloat(child?.balance || "0")}
+          </h2>
           <div className="flex justify-between mt-4 text-xs">
-            <span>Daily Limit: $20</span>
+            <span>Daily Limit: ${childLoading ? "..." : parseFloat(child?.spending_limit || "0")}</span>
             <span>Spent: $5</span>
           </div>
         </div>
@@ -171,9 +204,9 @@ export default function ChildDashboard({ childId = 1, onLogout }: { childId?: nu
                     </div>
 
                     <p className="text-xs text-gray-500 mb-2">
-                      ${goal.currentAmount.toFixed(2)} of ${goal.targetAmount.toFixed(2)}
+                      ${goal.currentAmount} of ${goal.targetAmount}
                     </p>
-                    <p className="text-xs text-gray-600 font-semibold mb-3">Need: ${amountNeeded.toFixed(2)} more</p>
+                    <p className="text-xs text-gray-600 font-semibold mb-3">Need: ${amountNeeded} more</p>
 
                     <div className="flex gap-2">
                       <button
@@ -197,40 +230,34 @@ export default function ChildDashboard({ childId = 1, onLogout }: { childId?: nu
           )}
         </div>
 
-        {/* Quick Stats */}
-        <div className="grid grid-cols-2 gap-3">
-          <div className="bg-blue-50 rounded-xl p-4 text-center">
-            <p className="text-2xl font-bold" style={{ color: "#0052CC" }}>
-              8
-            </p>
-            <p className="text-xs text-gray-600">Days Left</p>
-          </div>
-          <div className="bg-teal-50 rounded-xl p-4 text-center">
-            <p className="text-2xl font-bold" style={{ color: "#00A86B" }}>
-              $15
-            </p>
-            <p className="text-xs text-gray-600">Can Spend</p>
-          </div>
-        </div>
-
+        
         {/* Recent Purchases */}
         <div>
           <h3 className="font-bold text-gray-800 mb-3">Recent Purchases</h3>
-          <div className="space-y-2">
-            {[
-              { emoji: "🍕", name: "Pizza Hut", amount: "-$12.50" },
-              { emoji: "🎬", name: "Movie Tickets", amount: "-$15.00" },
-              { emoji: "🎮", name: "Game Pass", amount: "-$9.99" },
-            ].map((item, i) => (
-              <div key={i} className="flex justify-between items-center p-3 bg-gray-50 rounded-lg">
-                <div className="flex items-center gap-3">
-                  <span className="text-2xl">{item.emoji}</span>
-                  <p className="font-semibold text-gray-800">{item.name}</p>
+          {transactionsLoading ? (
+            <div className="bg-gray-50 rounded-2xl p-4 text-center">
+              <p className="text-gray-600">Loading transactions...</p>
+            </div>
+          ) : transactions.length === 0 ? (
+            <div className="bg-gray-50 rounded-2xl p-4 text-center">
+              <p className="text-gray-600">No recent purchases</p>
+            </div>
+          ) : (
+            <div className="space-y-2">
+              {transactions.map((transaction) => (
+                <div key={transaction.transaction_id} className="flex justify-between items-center p-3 bg-gray-50 rounded-lg">
+                  <div className="flex items-center gap-3">
+                    <span className="text-2xl">💳</span>
+                    <div>
+                      <p className="font-semibold text-gray-800">{transaction.store}</p>
+                      <p className="text-xs text-gray-500">{transaction.description}</p>
+                    </div>
+                  </div>
+                  <p className="font-bold text-gray-800">-${Math.abs(transaction.amount)}</p>
                 </div>
-                <p className="font-bold text-gray-800">{item.amount}</p>
-              </div>
-            ))}
-          </div>
+              ))}
+            </div>
+          )}
         </div>
 
         {/* Special Offers */}

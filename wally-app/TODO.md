@@ -1,7 +1,10 @@
-# TODO: Add Gender, Username, and Password to Add Child Form
+# TODO: Update ChildDashboard to use child's data
 
-## Tasks
-- [x] Update `lib/api.ts` to include gender, username, password in ApiChild interface and modify createChild function
-- [x] Update `components/add-child-page.tsx` to add new form fields and state management
-- [x] Update `components/ParentDashboard.tsx` to include new fields in Child interface
-- [x] Test the form submission and verify backend compatibility
+- [x] Add fetchChildById function in api.ts to get child details by ID
+- [x] Add fetchTransactionsForChild function in api.ts to get recent transactions for the child
+- [x] In ChildDashboard.tsx, add state for child data and transactions
+- [x] Fetch child data and transactions in useEffect on component mount
+- [x] Update the header to display child's firstname instead of "Zyad"
+- [x] Update the balance card to display actual balance and spending_limit (as daily limit)
+- [x] Replace hardcoded recent purchases with fetched transactions
+- [x] Handle loading states for new fetches

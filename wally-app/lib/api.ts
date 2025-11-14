@@ -1,31 +1,4 @@
-const API_BASE_URL = process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000/api"
-
-export const testBackendConnection = async (): Promise<boolean> => {
-  try {
-    console.log("[v0] Testing backend connection to:", API_BASE_URL)
-    const response = await fetch(`${API_BASE_URL}/children/`, {
-      method: "GET",
-      headers: { "Content-Type": "application/json" },
-    })
-    console.log("[v0] Backend connection test - Status:", response.status)
-    return response.ok
-  } catch (error) {
-    console.error("[v0] Backend connection failed:", error)
-    return false
-  }
-}
-
-export interface Goal {
-  goal_id?: number
-  id?: number
-  child: number
-  goal_name: string
-  target_amount: number
-  saved_amount: number
-  start_date: string
-  end_date: string
-  status: "active" | "completed"
-}
+const API_BASE_URL = process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000"
 
 export interface ApiGoal {
   name: string
@@ -35,339 +8,396 @@ export interface ApiGoal {
 }
 
 export interface Child {
-  child_id?: number
-  id?: number
-  parent: number
-  name: string
+  child_id: number
+  firstname: string
   age: number
-  gender?: string
-  username?: string
-  password_hash?: string
-  balance?: number
-  spending_limit?: number
-  interests?: string
-  created_at?: string
-  parent_id:1
-}
-
-export interface ApiChild {
-  name: string
-  age: number
-  activities: string
-  pocketMoney: number
   gender: string
   username: string
-  password: string
+  password_hash: string
+  balance: string
+  spending_limit: string
+  hobbies: number[]
 }
 
-// Calculate end_date from timeRange
-const calculateEndDate = (timeRange: string): string => {
-  const today = new Date()
-  const timeRangeMap: { [key: string]: number } = {
-    "1-month": 30,
-    "3-months": 90,
-    "6-months": 180,
-    "1-year": 365,
-  }
-  const days = timeRangeMap[timeRange] || 30
-  const endDate = new Date(today.getTime() + days * 24 * 60 * 60 * 1000)
-  return endDate.toISOString().split("T")[0]
-}
-
-// Calculate timeRange from start_date and end_date
-const calculateTimeRange = (startDate: string, endDate: string): string => {
-  const start = new Date(startDate)
-  const end = new Date(endDate)
-  const diffTime = Math.abs(end.getTime() - start.getTime())
-  const diffDays = Math.ceil(diffTime / (1000 * 60 * 60 * 24))
-
-  if (diffDays <= 30) return "1-month"
-  if (diffDays <= 90) return "3-months"
-  if (diffDays <= 180) return "6-months"
-  return "1-year"
-}
-
-// Convert Django Goal to frontend Goal format
-const convertDjangoToFrontend = (
-  djangoGoal: Goal & { goal_id?: number; id?: number },
-): ApiGoal & { goalId?: number } => {
-  const goalId = djangoGoal.goal_id || djangoGoal.id
-  console.log("[v0] Converting Django goal:", { djangoGoal, goalId })
-
-  return {
-    name: djangoGoal.goal_name,
-    targetAmount: Number(djangoGoal.target_amount),
-    currentAmount: Number(djangoGoal.saved_amount),
-    timeRange: calculateTimeRange(djangoGoal.start_date, djangoGoal.end_date),
-    goalId: goalId,
-  }
-}
-
-// Convert frontend Goal to Django Goal format
-const convertFrontendToDjango = (frontendGoal: ApiGoal, childId: number): Goal => {
-  const today = new Date().toISOString().split("T")[0]
-  return {
-    child: childId,
-    goal_name: frontendGoal.name,
-    target_amount: frontendGoal.targetAmount,
-    saved_amount: frontendGoal.currentAmount,
-    start_date: today,
-    end_date: calculateEndDate(frontendGoal.timeRange),
-    status: "active",
-  }
-}
-
-// Fetch all goals for a child
-export const fetchGoalsForChild = async (childId: number): Promise<(ApiGoal & { goalId?: number })[]> => {
+// Login child function
+export const loginChild = async (username: string, password: string): Promise<Child | null> => {
   try {
-    console.log("[v0] Fetching goals for child:", childId, "from:", `${API_BASE_URL}/saving-goals/?child_id=${childId}`)
-    const response = await fetch(`${API_BASE_URL}/saving-goals/?child_id=${childId}`)
+    const url = `${API_BASE_URL}/login/`
+    console.log("[API] Logging in child:", username ,password)
 
-    if (!response.ok) {
-      console.error("[v0] Failed to fetch goals. Status:", response.status)
-      throw new Error(`Failed to fetch goals: ${response.status}`)
+    const res = await fetch(url, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ username, password, user_type: "child" }),
+    })
+
+    if (!res.ok) {
+      const errorText = await res.text()
+      console.error("[API] Login failed:", res.status, errorText)
+      return null
     }
 
-    const data = await response.json()
-    console.log("[v0] API Response:", data)
+    const data = await res.json()
+    console.log("[API] Child logged in successfully:", data)
 
-    const goals = Array.isArray(data) ? data : data.results || []
-    return goals.map(convertDjangoToFrontend)
+    return {
+      child_id: data.child_id || data.id,
+      firstname: data.firstname,
+      age: data.age,
+      gender: data.gender || "",
+      username: data.username || "",
+      password_hash: data.password_hash || "",
+      balance: String(data.balance || "0"),
+      spending_limit: String(data.spending_limit || "0"),
+      hobbies: data.hobbies || [],
+    }
   } catch (error) {
-    console.error("[v0] Error fetching goals:", error)
+    console.error("[API] Error logging in child:", error)
+    return null
+  }
+}
+
+// Login parent function
+export const loginParent = async (email: string, password: string): Promise<{ parent_id: number } | null> => {
+  try {
+    const url = `${API_BASE_URL}/login/`
+    console.log("[API] Logging in parent:", email)
+
+    const res = await fetch(url, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ username: email, password, user_type: "parent" }),
+    })
+
+    if (!res.ok) {
+      const errorText = await res.text()
+      console.error("[API] Login failed:", res.status, errorText)
+      return null
+    }
+
+    const data = await res.json()
+    console.log("[API] Parent logged in successfully:", data)
+
+    return { parent_id: data.user_id }
+  } catch (error) {
+    console.error("[API] Error logging in parent:", error)
+    return null
+  }
+}
+
+// Fetch all children for a specific parent
+export const fetchChildrenForParent = async (parentId: number): Promise<Child[]> => {
+  if (!parentId || parentId <= 0 || isNaN(parentId)) {
+    console.error("[API] Invalid parentId:", parentId)
+    return []
+  }
+
+  try {
+    const url = `${API_BASE_URL}/children/?parent_id=${parentId}`
+    console.log("[API] Fetching children for parentId:", parentId, "URL:", url)
+
+    const res = await fetch(url, { method: "GET", headers: { "Content-Type": "application/json" } })
+    if (!res.ok) {
+      const errorText = await res.text()
+      console.error("[API] Failed to fetch children:", res.status, errorText)
+      return []
+    }
+
+    const data = await res.json()
+    console.log("[API] Children fetched successfully:", data)
+
+    const childrenArray = Array.isArray(data) ? data : data.results || []
+    return childrenArray.map((child: any) => ({
+      child_id: child.child_id || child.id,
+      firstname: child.firstname,
+      age: child.age,
+      gender: child.gender || "",
+      username: child.username || "",
+      password_hash: child.password_hash || "",
+      balance: String(child.balance || "0"),
+      spending_limit: String(child.spending_limit || "0"),
+      hobbies: child.hobbies || [],
+    }))
+  } catch (error) {
+    console.error("[API] Error fetching children:", error)
     return []
   }
 }
 
-// Create a new goal
-export const createGoal = async (goal: ApiGoal, childId: number): Promise<(ApiGoal & { goalId?: number }) | null> => {
-  try {
-    const djangoGoal = convertFrontendToDjango(goal, childId)
-    console.log("[v0] Creating goal:", djangoGoal)
+// Update a child's spending limit
+export const updateChildSpendingLimit = async (childId: number, spendingLimit: number): Promise<Child | null> => {
+  if (!childId || childId <= 0 || isNaN(childId)) {
+    console.error("[API] Invalid childId:", childId)
+    return null
+  }
 
-    const response = await fetch(`${API_BASE_URL}/saving-goals/`, {
-      method: "POST",
+  try {
+    const url = `${API_BASE_URL}/children/${childId}/`
+    console.log("[API] Updating child spending limit:", { childId, spendingLimit })
+
+    const res = await fetch(url, {
+      method: "PATCH",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(djangoGoal),
+      body: JSON.stringify({ spending_limit: spendingLimit }),
     })
 
-    if (!response.ok) {
-      const errorData = await response.text()
-      console.error("[v0] Failed to create goal. Status:", response.status, "Error:", errorData)
-      throw new Error(`Failed to create goal: ${response.status}`)
+    if (!res.ok) {
+      const errorText = await res.text()
+      console.error("[API] Failed to update spending limit:", res.status, errorText)
+      return null
     }
 
-    const data = await response.json()
-    console.log("[v0] Goal created successfully:", data)
-    return convertDjangoToFrontend(data)
+    const data = await res.json()
+    console.log("[API] Spending limit updated successfully:", data)
+
+    return {
+      child_id: data.child_id,
+      firstname: data.firstname,
+      age: data.age,
+      gender: data.gender || "",
+      username: data.username || "",
+      password_hash: data.password_hash || "",
+      balance: String(data.balance || "0"),
+      spending_limit: String(data.spending_limit || "0"),
+      hobbies: data.hobbies || [],
+    }
   } catch (error) {
-    console.error("[v0] Error creating goal:", error)
+    console.error("[API] Error updating spending limit:", error)
     return null
   }
 }
 
-// Update a goal
-export const updateGoal = async (
-  goalId: number,
-  goal: ApiGoal,
-  childId: number,
-): Promise<(ApiGoal & { goalId?: number }) | null> => {
+// Create a new child
+export const createChild = async (childData: any) => {
   try {
-    const djangoGoal = convertFrontendToDjango(goal, childId)
-    console.log("[v0] Updating goal:", goalId, djangoGoal)
+    const url = `${API_BASE_URL}/children/`
+    console.log("[API] Creating child:", childData, "URL:", url)
 
-    const response = await fetch(`${API_BASE_URL}/saving-goals/${goalId}/`, {
-      method: "PUT",
+    const res = await fetch(url, {
+      method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(djangoGoal),
+      body: JSON.stringify(childData),
     })
 
-    if (!response.ok) {
-      const errorData = await response.text()
-      console.error("[v0] Failed to update goal. Status:", response.status, "Error:", errorData)
-      throw new Error(`Failed to update goal: ${response.status}`)
+    if (!res.ok) {
+      const errorText = await res.text()
+      console.error("[API] Failed to create child:", res.status, errorText)
+      return null
     }
 
-    const data = await response.json()
-    console.log("[v0] Goal updated successfully:", data)
-    return convertDjangoToFrontend(data)
+    const data = await res.json()
+    console.log("[API] Child created successfully:", data)
+    return data
   } catch (error) {
-    console.error("[v0] Error updating goal:", error)
+    console.error("[API] Error creating child:", error)
     return null
+  }
+}
+
+// Optional: fetch hobbies if your frontend needs it
+export const getHobbies = async (): Promise<{ id: number; hobbyname: string }[]> => {
+  try {
+    const url = `${API_BASE_URL}/hobbies/`
+    console.log("[API] Fetching hobbies from:", url)
+
+    const res = await fetch(url)
+    if (!res.ok) throw new Error(`Failed to fetch hobbies: ${res.status}`)
+
+    const data = await res.json()
+    console.log("[API] Hobbies fetched:", data)
+    return data
+  } catch (err) {
+    console.error("[API] Error fetching hobbies:", err)
+    return []
+  }
+}
+
+// Fetch goals for a specific child
+export const fetchGoalsForChild = async (childId: number): Promise<any[]> => {
+  try {
+    const url = `${API_BASE_URL}/goals/?child_id=${childId}`
+    console.log("[API] Fetching goals for child:", childId, "URL:", url)
+
+    const res = await fetch(url, { method: "GET", headers: { "Content-Type": "application/json" } })
+    if (!res.ok) {
+      const errorText = await res.text()
+      console.error("[API] Failed to fetch goals:", res.status, errorText)
+      return []
+    }
+
+    const data = await res.json()
+    console.log("[API] Goals fetched successfully:", data)
+
+    const goalsArray = Array.isArray(data) ? data : data.results || []
+    return goalsArray.map((goal: any) => ({
+      name: goal.goal_name,
+      targetAmount: goal.target_amount,
+      currentAmount: goal.saved_amount,
+      timeRange: goal.time_range,
+      goalId: goal.goal_id,
+    }))
+  } catch (error) {
+    console.error("[API] Error fetching goals:", error)
+    return []
   }
 }
 
 // Delete a goal
 export const deleteGoal = async (goalId: number): Promise<boolean> => {
   try {
-    console.log("[v0] Deleting goal:", goalId)
-    const response = await fetch(`${API_BASE_URL}/saving-goals/${goalId}/`, {
-      method: "DELETE",
-    })
+    const url = `${API_BASE_URL}/goals/${goalId}/`
+    console.log("[API] Deleting goal:", goalId, "URL:", url)
 
-    if (!response.ok) {
-      console.error("[v0] Failed to delete goal. Status:", response.status)
+    const res = await fetch(url, { method: "DELETE", headers: { "Content-Type": "application/json" } })
+    if (!res.ok) {
+      const errorText = await res.text()
+      console.error("[API] Failed to delete goal:", res.status, errorText)
       return false
     }
 
-    console.log("[v0] Goal deleted successfully")
+    console.log("[API] Goal deleted successfully")
     return true
   } catch (error) {
-    console.error("[v0] Error deleting goal:", error)
+    console.error("[API] Error deleting goal:", error)
     return false
   }
 }
 
-// Fetch all children for a parent
-export const fetchChildrenForParent = async (parentId: number): Promise<(ApiChild & { childId?: number })[]> => {
+// Create a new goal
+export const createGoal = async (goalData: ApiGoal, childId: number): Promise<any> => {
   try {
-    if (!parentId || parentId <= 0 || isNaN(parentId)) {
-      console.error("[v0] Invalid parentId:", parentId)
-      return []
-    }
+    const url = `${API_BASE_URL}/goals/`
+    console.log("[API] Creating goal:", goalData, "for child:", childId, "URL:", url)
 
-    const url = `${API_BASE_URL}/children/?parent_id=${parentId}`
-    console.log("[v0] Fetching children for parent:", parentId, "URL:", url)
-    console.log("[v0] API_BASE_URL from env:", process.env.NEXT_PUBLIC_API_URL)
-
-    const response = await fetch(url, {
-      method: "GET",
-      headers: {
-        "Content-Type": "application/json",
-      },
-    })
-
-    console.log("[v0] Response received - Status:", response.status, "StatusText:", response.statusText)
-
-    if (!response.ok) {
-      console.error("[v0] Failed to fetch children. Status:", response.status, "StatusText:", response.statusText)
-      const errorText = await response.text()
-      console.error("[v0] Error response body:", errorText)
-      return []
-    }
-
-    const data = await response.json()
-    console.log("[v0] Children fetched successfully:", data)
-
-    const children = Array.isArray(data) ? data : data.results || []
-    return children.map((child: Child) => ({
-      childId: child.child_id || child.id,
-      name: child.name,
-      age: child.age,
-      activities: child.interests || "",
-      pocketMoney: parseFloat(String(child.balance || 0)) || 0,
-      gender: child.gender || "",
-      username: child.username || "",
-      password: "",
-    }))
-  } catch (error) {
-    console.error("[v0] Network error fetching children:", error)
-    console.error("[v0] Error type:", error instanceof TypeError ? "Network/CORS error" : "Other error")
-    console.error("[v0] API_BASE_URL:", API_BASE_URL)
-    console.error("[v0] NEXT_PUBLIC_API_URL env var:", process.env.NEXT_PUBLIC_API_URL)
-    return []
-  }
-}
-
-// Create a new child
-export const createChild = async (
-  child: ApiChild,
-  parent_id: number,
-): Promise<(ApiChild & { childId: number }) | null> => {
-  try {
-    const djangoChild: Child = {
-      parent_id: 1,
-      name: child.name,
-      age: child.age,
-      interests: child.activities,
-      balance: child.pocketMoney,
-      gender: child.gender,
-      username: child.username,
-      password_hash: child.password,
-      parent: 0
-    }
-
-    const url = `${API_BASE_URL}/children/`
-    console.log("[v0] Creating child at URL:", url, "with data:", djangoChild)
-
-    const response = await fetch(url, {
+    const res = await fetch(url, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(djangoChild),
+      body: JSON.stringify({
+        child: childId,
+        goal_name: goalData.name,
+        target_amount: goalData.targetAmount,
+        saved_amount: goalData.currentAmount,
+        time_range: goalData.timeRange,
+      }),
     })
 
-    if (!response.ok) {
-      const errorData = await response.text()
-      console.error("[v0] Failed to create child. Status:", response.status, "Error:", errorData)
-      throw new Error(`Failed to create child: ${response.status}`)
-    }
-
-    const data = await response.json()
-    console.log("[v0] Child created successfully:", data)
-
-    const childId = data.child_id || data.id
-    if (!childId) {
-      console.error("[v0] No child_id or id in response:", data)
-      throw new Error("No child ID returned from server")
-    }
-
-    return {
-      childId: childId,
-      name: data.name,
-      age: data.age,
-      activities: data.interests || "",
-      pocketMoney: parseFloat(String(data.balance || 0)) || 0,
-      gender: data.gender || "",
-      username: data.username || "",
-      password: "",
-    }
-  } catch (error) {
-    console.error("[v0] Error creating child:", error)
-    console.error("[v0] API_BASE_URL:", API_BASE_URL)
-    return null
-  }
-}
-
-export const updateChildSpendingLimit = async (
-  childId: number,
-  spendingLimit: number,
-): Promise<(ApiChild & { childId: number }) | null> => {
-  try {
-    if (!childId || childId <= 0 || isNaN(childId)) {
-      console.error("[v0] Invalid childId:", childId)
+    if (!res.ok) {
+      const errorText = await res.text()
+      console.error("[API] Failed to create goal:", res.status, errorText)
       return null
     }
 
-    const url = `${API_BASE_URL}/children/${childId}/`
-    console.log("[v0] Updating child spending limit:", { childId, spendingLimit })
+    const data = await res.json()
+    console.log("[API] Goal created successfully:", data)
+    return data
+  } catch (error) {
+    console.error("[API] Error creating goal:", error)
+    return null
+  }
+}
 
-    const response = await fetch(url, {
-      method: "PATCH",
+// Update an existing goal
+export const updateGoal = async (goalId: number, goalData: ApiGoal, childId: number): Promise<any> => {
+  try {
+    const url = `${API_BASE_URL}/goals/${goalId}/`
+    console.log("[API] Updating goal:", goalId, "with data:", goalData, "for child:", childId, "URL:", url)
+
+    const res = await fetch(url, {
+      method: "PUT",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ spending_limit: spendingLimit }),
+      body: JSON.stringify({
+        child: childId,
+        goal_name: goalData.name,
+        target_amount: goalData.targetAmount,
+        saved_amount: goalData.currentAmount,
+        time_range: goalData.timeRange,
+      }),
     })
 
-    if (!response.ok) {
-      const errorData = await response.text()
-      console.error("[v0] Failed to update spending limit. Status:", response.status, "Error:", errorData)
-      throw new Error(`Failed to update spending limit: ${response.status}`)
+    if (!res.ok) {
+      const errorText = await res.text()
+      console.error("[API] Failed to update goal:", res.status, errorText)
+      return null
     }
 
-    const data = await response.json()
-    console.log("[v0] Spending limit updated successfully:", data)
+    const data = await res.json()
+    console.log("[API] Goal updated successfully:", data)
+    return data
+  } catch (error) {
+    console.error("[API] Error updating goal:", error)
+    return null
+  }
+}
+
+// Fetch a specific child by ID
+export const fetchChildById = async (childId: number): Promise<Child | null> => {
+  if (!childId || childId <= 0 || isNaN(childId)) {
+    console.error("[API] Invalid childId:", childId)
+    return null
+  }
+
+  try {
+    const url = `${API_BASE_URL}/children/${childId}/`
+    console.log("[API] Fetching child by ID:", childId, "URL:", url)
+
+    const res = await fetch(url, { method: "GET", headers: { "Content-Type": "application/json" } })
+    if (!res.ok) {
+      const errorText = await res.text()
+      console.error("[API] Failed to fetch child:", res.status, errorText)
+      return null
+    }
+
+    const data = await res.json()
+    console.log("[API] Child fetched successfully:", data)
 
     return {
-      childId: data.child_id || data.id,
-      name: data.name,
+      child_id: data.child_id || data.id,
+      firstname: data.firstname,
       age: data.age,
-      activities: data.interests || "",
-      pocketMoney: parseFloat(String(data.balance || 0)) || 0,
       gender: data.gender || "",
       username: data.username || "",
-      password: "",
+      password_hash: data.password_hash || "",
+      balance: String(data.balance || "0"),
+      spending_limit: String(data.spending_limit || "0"),
+      hobbies: data.hobbies || [],
     }
   } catch (error) {
-    console.error("[v0] Error updating spending limit:", error)
+    console.error("[API] Error fetching child:", error)
     return null
+  }
+}
+
+// Fetch recent transactions for a specific child
+export const fetchTransactionsForChild = async (childId: number): Promise<any[]> => {
+  if (!childId || childId <= 0 || isNaN(childId)) {
+    console.error("[API] Invalid childId:", childId)
+    return []
+  }
+
+  try {
+    const url = `${API_BASE_URL}/transactions/?child_id=${childId}&limit=5`
+    console.log("[API] Fetching transactions for child:", childId, "URL:", url)
+
+    const res = await fetch(url, { method: "GET", headers: { "Content-Type": "application/json" } })
+    if (!res.ok) {
+      const errorText = await res.text()
+      console.error("[API] Failed to fetch transactions:", res.status, errorText)
+      return []
+    }
+
+    const data = await res.json()
+    console.log("[API] Transactions fetched successfully:", data)
+
+    const transactionsArray = Array.isArray(data) ? data : data.results || []
+    return transactionsArray.map((transaction: any) => ({
+      transaction_id: transaction.transaction_id || transaction.id,
+      amount: transaction.amount,
+      description: transaction.description || "Purchase",
+      date: transaction.date,
+      category: transaction.category || "General",
+    }))
+  } catch (error) {
+    console.error("[API] Error fetching transactions:", error)
+    return []
   }
 }
